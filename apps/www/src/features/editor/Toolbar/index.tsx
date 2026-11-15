@@ -70,6 +70,13 @@ export const Toolbar = () => {
             <JSONCrackLogo fontSize="14px" hideLogo />
           </Flex>
         </StyledToolElement>
+        <Link href="/compare" rel="noopener">
+          <StyledToolElement>
+            <Flex align="center" gap={3}>
+              Compare
+            </Flex>
+          </StyledToolElement>
+        </Link>
         <FileMenu />
         <ViewMenu />
         <ToolsMenu />
