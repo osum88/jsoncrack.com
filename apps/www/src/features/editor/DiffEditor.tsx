@@ -26,16 +26,17 @@ const diffOptions: DiffEditorProps["options"] = {
   placeholder: "Start typing...",
   automaticLayout: true,
   renderSideBySide: true,
-  useInlineViewWhenSpaceIsLimited: false,
+  useInlineViewWhenSpaceIsLimited: true,
   originalEditable: true,
   ignoreTrimWhitespace: true,
-  renderIndicators: true,
+  renderIndicators: false,
 
   scrollbar: {
     vertical: "hidden",
     handleMouseWheel: true,
     useShadows: false,
   },
+  overviewRulerBorder: false,
 };
 
 const DiffEditor = () => {
@@ -45,6 +46,7 @@ const DiffEditor = () => {
   const setOriginal = useDiff(state => state.setOriginal);
   const setModified = useDiff(state => state.setModified);
   const setSideError = useDiff(state => state.setSideError);
+  const setDiffEditor = useDiff(state => state.setDiffEditor);
   const [initial] = useState(() => useFile.getState().contents);
 
   const jsonSchema = useFile(state => state.jsonSchema);
@@ -58,6 +60,7 @@ const DiffEditor = () => {
 
   const handleEditorMount: DiffOnMount = (editor, monacoInstance) => {
     diffEditorRef.current = editor;
+    setDiffEditor(editor);
 
     const { original: o, modified: m } = editor.getModel()!;
 
@@ -98,6 +101,7 @@ const DiffEditor = () => {
       markersListener.current?.dispose();
       setSideError("original", null);
       setSideError("modified", null);
+      setDiffEditor(null);
     };
   }, [setSideError]);
 
@@ -129,7 +133,7 @@ const DiffEditor = () => {
 
   return (
     <StyledDiffWrapper>
-      <button onClick={getChanges}>Exportovat změny</button>
+      {/* <button onClick={getChanges}>Exportovat změny</button> */}
       <StyledWrapper>
         <Diff
           height="100%"

@@ -6,6 +6,7 @@ import { event as gaEvent } from "nextjs-google-analytics";
 import toast from "react-hot-toast";
 import { AiOutlineUpload } from "react-icons/ai";
 import type { FileFormat } from "../../../enums/file.enum";
+import useDiff from "../../../store/useDiff";
 import useFile from "../../../store/useFile";
 
 export const ImportModal = ({ opened, onClose }: ModalProps) => {
@@ -14,6 +15,17 @@ export const ImportModal = ({ opened, onClose }: ModalProps) => {
 
   const setContents = useFile(state => state.setContents);
   const setFormat = useFile(state => state.setFormat);
+
+  const applyContents = (text: string) => {
+    const { importTarget, setSideContent } = useDiff.getState();
+    if (importTarget) setSideContent(importTarget, text);
+    else setContents({ contents: text });
+  };
+
+  const applyFormat = (format: FileFormat) => {
+    if (useDiff.getState().importTarget) useFile.setState({ format });
+    else setFormat(format);
+  };
 
   const handleImportFile = () => {
     if (url) {
@@ -25,7 +37,7 @@ export const ImportModal = ({ opened, onClose }: ModalProps) => {
       return fetch(url)
         .then(res => res.json())
         .then(json => {
-          setContents({ contents: JSON.stringify(json, null, 2) });
+          applyContents(JSON.stringify(json, null, 2));
           onClose();
         })
         .catch(() => toast.error("Failed to fetch JSON!"))
@@ -33,10 +45,10 @@ export const ImportModal = ({ opened, onClose }: ModalProps) => {
     } else if (file) {
       const lastIndex = file.name.lastIndexOf(".");
       const format = file.name.substring(lastIndex + 1);
-      setFormat(format as FileFormat);
+      applyFormat(format as FileFormat);
 
       file.text().then(text => {
-        setContents({ contents: text });
+        applyContents(text);
         setFile(null);
         setURL("");
         onClose();

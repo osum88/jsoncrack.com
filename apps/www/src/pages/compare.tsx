@@ -12,7 +12,7 @@ import { event as gaEvent } from "nextjs-google-analytics";
 import { LuChevronsRight } from "react-icons/lu";
 import { SEO } from "../constants/seo";
 import { darkTheme, lightTheme } from "../constants/theme";
-import { BottomBar } from "../features/editor/BottomBar";
+import { DiffBottomBar } from "../features/editor/DiffBottomBar";
 import { FullscreenDropzone } from "../features/editor/FullscreenDropzone";
 import { Toolbar } from "../features/editor/Toolbar";
 import useGraph from "../features/editor/views/GraphView/stores/useGraph";
@@ -158,6 +158,7 @@ const ComparePage = () => {
                 </Allotment.Pane> */}
                 <Allotment.Pane minSize={0}>
                   {/* <LiveEditor /> */}
+                  <DiffBottomBar />
                   <DiffEditor />
                 </Allotment.Pane>
               </StyledEditor>

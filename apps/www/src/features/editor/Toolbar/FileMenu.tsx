@@ -2,14 +2,30 @@ import React from "react";
 import { Flex, Menu } from "@mantine/core";
 import { event as gaEvent } from "nextjs-google-analytics";
 import { CgChevronDown } from "react-icons/cg";
+import useDiff from "../../../store/useDiff";
 import useFile from "../../../store/useFile";
 import { useModal } from "../../../store/useModal";
 import { StyledToolElement } from "./styles";
 
-export const FileMenu = () => {
+type FileMenuProps = {
+  variant?: "original" | "modified" | null;
+};
+
+export const FileMenu = ({ variant = null }: FileMenuProps) => {
   const setVisible = useModal(state => state.setVisible);
-  const getContents = useFile(state => state.getContents);
   const getFormat = useFile(state => state.getFormat);
+  const setImportTarget = useDiff(state => state.setImportTarget);
+
+  const getContents = () => {
+    if (variant === "original") return useDiff.getState().original;
+    if (variant === "modified") return useDiff.getState().modified;
+    return useFile.getState().getContents();
+  };
+
+  const handleImport = () => {
+    setImportTarget(variant);
+    setVisible("ImportModal", true);
+  };
 
   const handleSave = () => {
     const a = document.createElement("a");
@@ -33,7 +49,7 @@ export const FileMenu = () => {
         </StyledToolElement>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item onClick={() => setVisible("ImportModal", true)}>Import</Menu.Item>
+        <Menu.Item onClick={handleImport}>Import</Menu.Item>
         <Menu.Item onClick={handleSave}>Export</Menu.Item>
       </Menu.Dropdown>
     </Menu>
