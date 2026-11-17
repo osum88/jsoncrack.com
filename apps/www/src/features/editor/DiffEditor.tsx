@@ -9,9 +9,8 @@ import {
   useMonaco,
 } from "@monaco-editor/react";
 import debounce from "lodash.debounce";
-import exampleJson from "../../data/example.json";
 import useConfig from "../../store/useConfig";
-import useDiff from "../../store/useDiff";
+import useDiff, { loadDiffSession } from "../../store/useDiff";
 import useFile from "../../store/useFile";
 import { getStructuralDiff } from "../../utils/structuralDiff";
 
@@ -42,7 +41,7 @@ const diffOptions: DiffEditorProps["options"] = {
   overviewRulerBorder: false,
 };
 
-const defaultJson = JSON.stringify(exampleJson, null, 2);
+type DiffEditorInstance = Parameters<DiffOnMount>[0];
 
 const DiffEditor = () => {
   const monaco = useMonaco();
@@ -50,18 +49,26 @@ const DiffEditor = () => {
   const setModified = useDiff(state => state.setModified);
   const setSideError = useDiff(state => state.setSideError);
   const setDiffEditor = useDiff(state => state.setDiffEditor);
+  const errors = useDiff(state => state.errors);
   const fileType = useDiff(state => state.format);
-  const [initial] = useState(() => ({
-    original: useDiff.getState().original || defaultJson,
-    modified: useDiff.getState().modified || defaultJson,
-  }));
   const setChanges = useDiff(state => state.setChanges);
+  const [initial] = useState(() => {
+    const session = loadDiffSession();
+    const state = useDiff.getState();
+    const format = session.format ?? state.format;
+    if (format !== state.format) useDiff.setState({ format });
+    return {
+      original: session.original ?? state.original,
+      modified: session.modified ?? state.modified,
+    };
+  });
+  const [editor, setEditor] = useState<DiffEditorInstance | null>(null);
+
   const requestId = useRef(0);
   const jsonSchema = useFile(state => state.jsonSchema);
   const theme = useConfig(state => (state.darkmodeEnabled ? "vs-dark" : "light"));
   const jsonDefaults = (monaco?.languages as any)?.json?.jsonDefaults as
     { setDiagnosticsOptions: (options: unknown) => void } | undefined;
-  const errors = useDiff(state => state.errors);
 
   const computeChanges = useMemo(() => {
     const run = async () => {
@@ -89,53 +96,14 @@ const DiffEditor = () => {
     return debounce(run, 300);
   }, [setChanges]);
 
-  const diffEditorRef = useRef<Parameters<DiffOnMount>[0] | null>(null);
-  const markersListener = useRef<{ dispose: () => void } | null>(null);
+  const handleEditorMount: DiffOnMount = editorInstance => {
+    setEditor(editorInstance);
 
-  const handleEditorMount: DiffOnMount = (editor, monacoInstance) => {
-    diffEditorRef.current = editor;
-    setDiffEditor(editor);
+    const models = editorInstance.getModel();
+    models?.original.updateOptions({ tabSize: 2 });
+    models?.modified.updateOptions({ tabSize: 2 });
 
-    const { original: o, modified: m } = editor.getModel()!;
-
-    const firstError = (model: typeof o) =>
-      monacoInstance.editor
-        .getModelMarkers({ resource: model.uri })
-        .find(marker => marker.severity === monacoInstance.MarkerSeverity.Error);
-
-    const formatError = (marker?: ReturnType<typeof firstError>) =>
-      marker ? marker.message : null;
-
-    const validate = () => {
-      setSideError("original", formatError(firstError(o)));
-      setSideError("modified", formatError(firstError(m)));
-    };
-
-    markersListener.current?.dispose();
-    markersListener.current = monacoInstance.editor.onDidChangeMarkers(uris => {
-      const ids = uris.map(uri => uri.toString());
-      if (ids.includes(o.uri.toString()) || ids.includes(m.uri.toString())) validate();
-    });
-
-    validate();
-
-    o.updateOptions({ tabSize: 2 });
-    m.updateOptions({ tabSize: 2 });
-    setOriginal(o.getValue());
-    setModified(m.getValue());
-
-    o.onDidChangeContent(() => {
-      setOriginal(o.getValue());
-      computeChanges();
-    });
-    m.onDidChangeContent(() => {
-      setModified(m.getValue());
-      computeChanges();
-    });
-
-    computeChanges();
-
-    [editor.getOriginalEditor(), editor.getModifiedEditor()].forEach(e => {
+    [editorInstance.getOriginalEditor(), editorInstance.getModifiedEditor()].forEach(e => {
       e.onDidPaste(() => {
         e.getAction("editor.action.formatDocument")?.run();
       });
@@ -143,18 +111,56 @@ const DiffEditor = () => {
   };
 
   useEffect(() => {
-    if (diffEditorRef.current) setDiffEditor(diffEditorRef.current);
+    if (!editor || !monaco) return;
+    const models = editor.getModel();
+    if (!models) return;
+
+    const { original: o, modified: m } = models;
+    setDiffEditor(editor);
+
+    const firstError = (model: typeof o) =>
+      monaco.editor
+        .getModelMarkers({ resource: model.uri })
+        .find(marker => marker.severity === monaco.MarkerSeverity.Error)?.message ?? null;
+
+    const validate = () => {
+      setSideError("original", firstError(o));
+      setSideError("modified", firstError(m));
+    };
+
+    const disposables = [
+      monaco.editor.onDidChangeMarkers(uris => {
+        const ids = uris.map(uri => uri.toString());
+        if (ids.includes(o.uri.toString()) || ids.includes(m.uri.toString())) validate();
+      }),
+      o.onDidChangeContent(() => {
+        setOriginal(o.getValue());
+        computeChanges();
+      }),
+      m.onDidChangeContent(() => {
+        setModified(m.getValue());
+        computeChanges();
+      }),
+    ];
+
+    setOriginal(o.getValue());
+    setModified(m.getValue());
+    validate();
+    computeChanges();
 
     return () => {
-      markersListener.current?.dispose();
+      disposables.forEach(d => d.dispose());
+    };
+  }, [editor, monaco, setSideError, setOriginal, setModified, setDiffEditor, computeChanges]);
+
+  useEffect(() => {
+    return () => {
       setSideError("original", null);
       setSideError("modified", null);
-      if (useDiff.getState().diffEditor === diffEditorRef.current) {
-        setDiffEditor(null);
-      }
+      setDiffEditor(null);
       setChanges([]);
     };
-  }, [setSideError]);
+  }, [setSideError, setDiffEditor, setChanges]);
 
   useEffect(() => {
     computeChanges();

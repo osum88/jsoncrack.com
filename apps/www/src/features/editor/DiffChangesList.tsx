@@ -1,4 +1,3 @@
-import React from "react";
 import styled from "styled-components";
 import type { StructuralChange } from "../../utils/structuralDiff";
 
@@ -47,7 +46,7 @@ export const DiffChangesList = ({ changes, errors }: Props) => {
   if (changes.length === 0) {
     return (
       <StyledList>
-        <StyledEmpty>Žádné změny</StyledEmpty>
+        <StyledEmpty>No changes</StyledEmpty>
       </StyledList>
     );
   }

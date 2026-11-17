@@ -1,11 +1,44 @@
 import type { DiffOnMount } from "@monaco-editor/react";
 import { create } from "zustand";
+import exampleJson from "../data/example.json";
 import { FileFormat } from "../enums/file.enum";
 import { contentToJson, jsonToContent } from "../lib/utils/jsonAdapter";
 import type { StructuralChange } from "../utils/structuralDiff";
 
 type Side = "original" | "modified";
 type DiffEditorInstance = Parameters<DiffOnMount>[0];
+
+const KEYS = {
+  original: "diff:original",
+  modified: "diff:modified",
+  format: "diff:format",
+} as const;
+
+const MAX_LENGTH = 80_000;
+
+const saveSession = (key: string, value: string) => {
+  if (typeof window === "undefined") return;
+  try {
+    if (value.length < MAX_LENGTH) sessionStorage.setItem(key, value);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+};
+
+export const loadDiffSession = () => {
+  if (typeof window === "undefined") return {};
+  const format = sessionStorage.getItem(KEYS.format);
+  return {
+    original: sessionStorage.getItem(KEYS.original),
+    modified: sessionStorage.getItem(KEYS.modified),
+    format: Object.values(FileFormat).includes(format as FileFormat)
+      ? (format as FileFormat)
+      : FileFormat.JSON,
+  };
+};
+
+const defaultJson = JSON.stringify(exampleJson, null, 2);
 
 interface DiffStates {
   original: string;
@@ -29,16 +62,22 @@ interface DiffActions {
 }
 
 const useDiff = create<DiffStates & DiffActions>()((set, get) => ({
-  original: "",
-  modified: "",
+  original: defaultJson,
+  modified: defaultJson,
   errors: { original: null, modified: null },
   importTarget: null,
   diffEditor: null,
   format: FileFormat.JSON,
   changes: [],
 
-  setOriginal: original => set({ original }),
-  setModified: modified => set({ modified }),
+  setOriginal: original => {
+    set({ original });
+    saveSession(KEYS.original, original);
+  },
+  setModified: modified => {
+    set({ modified });
+    saveSession(KEYS.modified, modified);
+  },
   setSideError: (side, error) => set(state => ({ errors: { ...state.errors, [side]: error } })),
   setImportTarget: importTarget => set({ importTarget }),
   setDiffEditor: diffEditor => set({ diffEditor }),
@@ -55,6 +94,7 @@ const useDiff = create<DiffStates & DiffActions>()((set, get) => ({
     if (!models || models.original.isDisposed() || models.modified.isDisposed()) return;
 
     set({ format });
+    saveSession(KEYS.format, format);
 
     const convert = async (text: string) => {
       if (!text.trim()) return text;
