@@ -1,3 +1,4 @@
+import { usePathname } from "next/dist/client/components/navigation";
 import Link from "next/link";
 import { Flex, Group } from "@mantine/core";
 import styled from "styled-components";
@@ -62,6 +63,8 @@ function fullscreenBrowser() {
 }
 
 export const Toolbar = () => {
+  const pathname = usePathname();
+  const isCompare = pathname.endsWith("/compare");
   return (
     <StyledTools>
       <Group gap="xs" justify="left" w="100%" style={{ flexWrap: "nowrap" }}>
@@ -70,16 +73,28 @@ export const Toolbar = () => {
             <JSONCrackLogo fontSize="14px" hideLogo />
           </Flex>
         </StyledToolElement>
-        <Link href="/compare" rel="noopener">
-          <StyledToolElement>
-            <Flex align="center" gap={3}>
-              Compare
-            </Flex>
-          </StyledToolElement>
-        </Link>
-        <FileMenu />
-        <ViewMenu />
-        <ToolsMenu />
+        {isCompare ? (
+          <Link href="/editor" rel="noopener">
+            <StyledToolElement>
+              <Flex align="center" gap={3}>
+                Editor
+              </Flex>
+            </StyledToolElement>
+          </Link>
+        ) : (
+          <>
+            <Link href="/compare" rel="noopener">
+              <StyledToolElement>
+                <Flex align="center" gap={3}>
+                  Compare
+                </Flex>
+              </StyledToolElement>
+            </Link>
+            <FileMenu />
+            <ViewMenu />
+            <ToolsMenu />
+          </>
+        )}
       </Group>
       <Group gap="xs" justify="right" w="100%" style={{ flexWrap: "nowrap" }}>
         {process.env.NEXT_PUBLIC_DISABLE_EXTERNAL_MODE !== "true" && (

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LoadingOverlay } from "@mantine/core";
 import styled from "styled-components";
 import {
@@ -8,9 +8,12 @@ import {
   type DiffOnMount,
   useMonaco,
 } from "@monaco-editor/react";
+import debounce from "lodash.debounce";
+import exampleJson from "../../data/example.json";
 import useConfig from "../../store/useConfig";
 import useDiff from "../../store/useDiff";
 import useFile from "../../store/useFile";
+import { getStructuralDiff } from "../../utils/structuralDiff";
 
 loader.config({
   paths: {
@@ -39,21 +42,52 @@ const diffOptions: DiffEditorProps["options"] = {
   overviewRulerBorder: false,
 };
 
+const defaultJson = JSON.stringify(exampleJson, null, 2);
+
 const DiffEditor = () => {
   const monaco = useMonaco();
-  const original = useDiff(state => state.original);
-  const modified = useDiff(state => state.modified);
   const setOriginal = useDiff(state => state.setOriginal);
   const setModified = useDiff(state => state.setModified);
   const setSideError = useDiff(state => state.setSideError);
   const setDiffEditor = useDiff(state => state.setDiffEditor);
-  const [initial] = useState(() => useFile.getState().contents);
-
+  const fileType = useDiff(state => state.format);
+  const [initial] = useState(() => ({
+    original: useDiff.getState().original || defaultJson,
+    modified: useDiff.getState().modified || defaultJson,
+  }));
+  const setChanges = useDiff(state => state.setChanges);
+  const requestId = useRef(0);
   const jsonSchema = useFile(state => state.jsonSchema);
   const theme = useConfig(state => (state.darkmodeEnabled ? "vs-dark" : "light"));
-  const fileType = useFile(state => state.format);
   const jsonDefaults = (monaco?.languages as any)?.json?.jsonDefaults as
     { setDiagnosticsOptions: (options: unknown) => void } | undefined;
+  const errors = useDiff(state => state.errors);
+
+  const computeChanges = useMemo(() => {
+    const run = async () => {
+      const id = ++requestId.current;
+      const { diffEditor, format, errors } = useDiff.getState();
+      const models = diffEditor?.getModel();
+      if (!models || models.original.isDisposed() || models.modified.isDisposed()) return;
+
+      if (errors.original || errors.modified) {
+        setChanges([]);
+        return;
+      }
+
+      try {
+        const result = await getStructuralDiff(
+          models.original.getValue(),
+          models.modified.getValue(),
+          format
+        );
+        if (id === requestId.current) setChanges(result);
+      } catch {
+        if (id === requestId.current) setChanges([]);
+      }
+    };
+    return debounce(run, 300);
+  }, [setChanges]);
 
   const diffEditorRef = useRef<Parameters<DiffOnMount>[0] | null>(null);
   const markersListener = useRef<{ dispose: () => void } | null>(null);
@@ -77,6 +111,7 @@ const DiffEditor = () => {
       setSideError("modified", formatError(firstError(m)));
     };
 
+    markersListener.current?.dispose();
     markersListener.current = monacoInstance.editor.onDidChangeMarkers(uris => {
       const ids = uris.map(uri => uri.toString());
       if (ids.includes(o.uri.toString()) || ids.includes(m.uri.toString())) validate();
@@ -86,8 +121,19 @@ const DiffEditor = () => {
 
     o.updateOptions({ tabSize: 2 });
     m.updateOptions({ tabSize: 2 });
-    o.onDidChangeContent(() => setOriginal(o.getValue()));
-    m.onDidChangeContent(() => setModified(m.getValue()));
+    setOriginal(o.getValue());
+    setModified(m.getValue());
+
+    o.onDidChangeContent(() => {
+      setOriginal(o.getValue());
+      computeChanges();
+    });
+    m.onDidChangeContent(() => {
+      setModified(m.getValue());
+      computeChanges();
+    });
+
+    computeChanges();
 
     [editor.getOriginalEditor(), editor.getModifiedEditor()].forEach(e => {
       e.onDidPaste(() => {
@@ -97,20 +143,25 @@ const DiffEditor = () => {
   };
 
   useEffect(() => {
+    if (diffEditorRef.current) setDiffEditor(diffEditorRef.current);
+
     return () => {
       markersListener.current?.dispose();
       setSideError("original", null);
       setSideError("modified", null);
-      setDiffEditor(null);
+      if (useDiff.getState().diffEditor === diffEditorRef.current) {
+        setDiffEditor(null);
+      }
+      setChanges([]);
     };
   }, [setSideError]);
 
-  const getChanges = () => {
-    const editor = diffEditorRef.current;
-    if (!editor) return;
-    const lineChanges = editor.getLineChanges();
-    console.log(original, modified, lineChanges);
-  };
+  useEffect(() => {
+    computeChanges();
+    return () => {
+      computeChanges.cancel();
+    };
+  }, [errors, fileType, computeChanges]);
 
   React.useEffect(() => {
     if (!jsonDefaults) return;
@@ -132,37 +183,23 @@ const DiffEditor = () => {
   }, [jsonDefaults, jsonSchema]);
 
   return (
-    <StyledDiffWrapper>
-      {/* <button onClick={getChanges}>Exportovat změny</button> */}
-      <StyledWrapper>
-        <Diff
-          height="100%"
-          width="100%"
-          language={fileType}
-          theme={theme}
-          original={initial}
-          modified={initial}
-          keepCurrentOriginalModel
-          keepCurrentModifiedModel
-          onMount={handleEditorMount}
-          options={diffOptions}
-          loading={<LoadingOverlay visible />}
-        />
-      </StyledWrapper>
-    </StyledDiffWrapper>
+    <StyledWrapper>
+      <Diff
+        height="100%"
+        width="100%"
+        language={fileType}
+        theme={theme}
+        original={initial.original}
+        modified={initial.modified}
+        onMount={handleEditorMount}
+        options={diffOptions}
+        loading={<LoadingOverlay visible />}
+      />
+    </StyledWrapper>
   );
 };
 
 export default DiffEditor;
-
-const StyledDiffWrapper = styled.div`
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  user-select: none;
-`;
 
 const StyledWrapper = styled.div`
   display: grid;

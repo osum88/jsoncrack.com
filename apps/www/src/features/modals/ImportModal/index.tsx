@@ -14,17 +14,16 @@ export const ImportModal = ({ opened, onClose }: ModalProps) => {
   const [file, setFile] = React.useState<File | null>(null);
 
   const setContents = useFile(state => state.setContents);
-  const setFormat = useFile(state => state.setFormat);
+  const { importTarget, setSideContent } = useDiff.getState();
 
   const applyContents = (text: string) => {
-    const { importTarget, setSideContent } = useDiff.getState();
     if (importTarget) setSideContent(importTarget, text);
     else setContents({ contents: text });
   };
 
   const applyFormat = (format: FileFormat) => {
-    if (useDiff.getState().importTarget) useFile.setState({ format });
-    else setFormat(format);
+    if (importTarget) useDiff.getState().setFormat(format);
+    else useFile.getState().setFormat(format);
   };
 
   const handleImportFile = () => {

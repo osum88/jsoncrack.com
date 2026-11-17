@@ -13,7 +13,7 @@ type FileMenuProps = {
 
 export const FileMenu = ({ variant = null }: FileMenuProps) => {
   const setVisible = useModal(state => state.setVisible);
-  const getFormat = useFile(state => state.getFormat);
+  const getFormat = () => (variant ? useDiff.getState().format : useFile.getState().format);
   const setImportTarget = useDiff(state => state.setImportTarget);
 
   const getContents = () => {

@@ -1,11 +1,9 @@
 import React from "react";
-import { Flex, Menu, Popover, Text, Tooltip } from "@mantine/core";
+import { Flex, Menu, Popover, Text } from "@mantine/core";
 import styled from "styled-components";
-import { event as gaEvent } from "nextjs-google-analytics";
 import { IoMdCheckmark } from "react-icons/io";
-import { LuPanelLeftClose } from "react-icons/lu";
 import { LuChevronDown } from "react-icons/lu";
-import { VscCheck, VscError, VscRunAll, VscSync, VscSyncIgnored } from "react-icons/vsc";
+import { VscCheck, VscError } from "react-icons/vsc";
 import { formats } from "../../enums/file.enum";
 import useDiff from "../../store/useDiff";
 import useFile from "../../store/useFile";
@@ -27,14 +25,18 @@ const StyledBottomBar = styled.div`
   }
 `;
 
-const StyledLeft = styled.div`
+const StyledSide = styled.div`
   display: flex;
   align-items: center;
-  gap: 0;
+  flex: 1;
+  min-width: 0;
+  padding: 0 1rem;
+`;
 
-  @media screen and (max-width: 480px) {
-    display: none;
-  }
+const StyledLeft = styled.div`
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex: 1;
 `;
 
 const StyledRight = styled.div`
@@ -123,8 +125,8 @@ const ValidItem = ({ error }: ValidItemProps) => {
 
 export const DiffBottomBar = () => {
   const data = useFile(state => state.fileData);
-  const setFormat = useFile(state => state.setFormat);
-  const currentFormat = useFile(state => state.format);
+  const currentFormat = useDiff(state => state.format);
+  const setFormat = useDiff(state => state.setFormat);
   const sideErrors = useDiff(state => state.errors);
 
   React.useEffect(() => {
@@ -134,15 +136,19 @@ export const DiffBottomBar = () => {
   return (
     <StyledBottomBar>
       <StyledLeft>
-        <ValidItem error={sideErrors?.original} />
-        <StyledFileMenu>
-          <FileMenu variant="original" />
-        </StyledFileMenu>
+        <StyledSide>
+          <ValidItem error={sideErrors?.original} />
+          <StyledFileMenu>
+            <FileMenu variant="original" />
+          </StyledFileMenu>
+        </StyledSide>
 
-        <ValidItem error={sideErrors?.modified} />
-        <StyledFileMenu>
-          <FileMenu variant="modified" />
-        </StyledFileMenu>
+        <StyledSide>
+          <ValidItem error={sideErrors?.modified} />
+          <StyledFileMenu>
+            <FileMenu variant="modified" />
+          </StyledFileMenu>
+        </StyledSide>
       </StyledLeft>
 
       <StyledRight>

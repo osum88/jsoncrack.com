@@ -1,23 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import dynamic from "next/dynamic";
 import Head from "next/head";
 import { useRouter } from "next/router";
-import { Tooltip, useMantineColorScheme } from "@mantine/core";
+import { useMantineColorScheme } from "@mantine/core";
 import "@mantine/dropzone/styles.css";
 import styled, { ThemeProvider } from "styled-components";
 import { Allotment } from "allotment";
 import "allotment/dist/style.css";
 import { generateNextSeo } from "next-seo/pages";
-import { event as gaEvent } from "nextjs-google-analytics";
-import { LuChevronsRight } from "react-icons/lu";
 import { SEO } from "../constants/seo";
 import { darkTheme, lightTheme } from "../constants/theme";
 import { DiffBottomBar } from "../features/editor/DiffBottomBar";
+import { DiffChangesList } from "../features/editor/DiffChangesList";
 import { FullscreenDropzone } from "../features/editor/FullscreenDropzone";
 import { Toolbar } from "../features/editor/Toolbar";
-import useGraph from "../features/editor/views/GraphView/stores/useGraph";
 import useConfig from "../store/useConfig";
+import useDiff from "../store/useDiff";
 import useFile from "../store/useFile";
+import { getStructuralDiff, type StructuralChange } from "../utils/structuralDiff";
 
 const ModalController = dynamic(() => import("../features/modals/ModalController"));
 // Temporarily hidden. Re-enable by restoring this import and the <EditorChoiceModal /> render below.
@@ -58,49 +58,7 @@ export const StyledEditor = styled(Allotment)`
   }
 `;
 
-const StyledTextEditor = styled.div`
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-`;
-
-const StyledOpenEditorButton = styled.button<{ $dark?: boolean }>`
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 120px;
-  padding: 0;
-  border: none;
-  border-radius: 0 8px 8px 0;
-  background: ${({ $dark }) => ($dark ? "#e8e8e8" : "#1c1c1e")};
-  color: ${({ $dark }) => ($dark ? "#1c1c1e" : "#ffffff")};
-  cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    width 150ms ease;
-
-  &:hover {
-    width: 32px;
-    background: ${({ $dark }) => ($dark ? "#ffffff" : "#333")};
-  }
-`;
-
-const TextEditor = dynamic(() => import("../features/editor/TextEditor"), {
-  ssr: false,
-});
-
 const DiffEditor = dynamic(() => import("../features/editor/DiffEditor"), {
-  ssr: false,
-});
-
-const LiveEditor = dynamic(() => import("../features/editor/LiveEditor"), {
   ssr: false,
 });
 
@@ -109,13 +67,8 @@ const ComparePage = () => {
   const { setColorScheme } = useMantineColorScheme();
   const checkEditorSession = useFile(state => state.checkEditorSession);
   const darkmodeEnabled = useConfig(state => state.darkmodeEnabled);
-  const fullscreen = useGraph(state => state.fullscreen);
-  const toggleFullscreen = useGraph(state => state.toggleFullscreen);
-
-  const openEditor = () => {
-    toggleFullscreen(false);
-    gaEvent("toggle_fullscreen");
-  };
+  const changes = useDiff(state => state.changes);
+  const errors = useDiff(state => state.errors);
 
   useEffect(() => {
     if (isReady) checkEditorSession(query?.json);
@@ -145,35 +98,14 @@ const ComparePage = () => {
             <Toolbar />
             <StyledEditorWrapper>
               <StyledEditor proportionalLayout={false}>
-                {/* <Allotment.Pane
-                  preferredSize={450}
-                  minSize={fullscreen ? 0 : 300}
-                  maxSize={800}
-                  visible={!fullscreen}
-                >
-                  <StyledTextEditor>
-                    <BottomBar />
-                    <TextEditor />
-                  </StyledTextEditor>
-                </Allotment.Pane> */}
+                <Allotment.Pane preferredSize={350} minSize={0} maxSize={800}>
+                  <DiffChangesList changes={changes} errors={errors} />
+                </Allotment.Pane>
                 <Allotment.Pane minSize={0}>
-                  {/* <LiveEditor /> */}
                   <DiffBottomBar />
                   <DiffEditor />
                 </Allotment.Pane>
               </StyledEditor>
-              {/* {fullscreen && (
-                <Tooltip label="Open editor" position="right" withArrow openDelay={750}>
-                  <StyledOpenEditorButton
-                    $dark={darkmodeEnabled}
-                    onClick={openEditor}
-                    aria-label="open editor"
-                    type="button"
-                  >
-                    <LuChevronsRight size={16} />
-                  </StyledOpenEditorButton>
-                </Tooltip>
-              )} */}
               <FullscreenDropzone />
             </StyledEditorWrapper>
           </StyledPageWrapper>
