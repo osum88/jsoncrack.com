@@ -3,6 +3,7 @@ import type { ViewPort } from "react-zoomable-ui";
 import type { EdgeProps } from "reaflow";
 import { Edge } from "reaflow";
 import type { EdgeData } from "../types";
+import { SelectionContext } from "./SelectionContext";
 
 type QueryRoot = {
   querySelector: (selector: string) => Element | null;
@@ -26,6 +27,10 @@ const isQueryRoot = (value: unknown): value is QueryRoot => {
 const CustomEdgeBase = ({ viewPort, edgeTargetById, hostElement, ...props }: CustomEdgeProps) => {
   const [hovered, setHovered] = React.useState(false);
   const edgeId = (props.properties as EdgeData | undefined)?.id;
+
+  const { selectedIds } = React.useContext(SelectionContext);
+  const data = props.properties as EdgeData | undefined;
+  const highlighted = !!data && selectedIds.has(data.from) && selectedIds.has(data.to);
 
   const handleClick = React.useCallback(() => {
     const targetNodeId = edgeId ? edgeTargetById.get(edgeId) : undefined;
@@ -56,7 +61,7 @@ const CustomEdgeBase = ({ viewPort, edgeTargetById, hostElement, ...props }: Cus
       onEnter={() => setHovered(true)}
       onLeave={() => setHovered(false)}
       style={{
-        stroke: hovered ? "#3B82F6" : "var(--edge-stroke)",
+        stroke: highlighted || hovered ? "#3B82F6" : "var(--edge-stroke)",
         strokeWidth: 1.5,
       }}
       {...props}

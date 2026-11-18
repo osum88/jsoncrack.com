@@ -109,6 +109,8 @@ export interface JSONCrackProps {
   onToggleCollapse?: (path: JSONPath) => void;
   /** Observe the internal collapsed-paths set (uncontrolled mode). */
   onCollapseChange?: (collapsedPaths: string[]) => void;
+  /** Displays an export button for selected nodes. Receives the values at their respective paths. */
+  onExportSelection?: (items: { path: JSONPath; value: unknown }[]) => void;
 }
 
 /** Interactive JSON-to-graph visualization. Forwards a `JSONCrackRef` for imperative viewport control. */
@@ -369,6 +371,13 @@ export const JSONCrack = forwardRef<JSONCrackRef, JSONCrackProps>(
       () => ({ collapsedSet, onToggleCollapse: wrappedToggleCollapse }),
       [collapsedSet, wrappedToggleCollapse]
     );
+
+    const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+    const selectionValue = useMemo(() => ({ selectedIds }), [selectedIds]);
+
+    useEffect(() => {
+      setSelectedIds(new Set());
+    }, [jsonText]);
 
     const collapsedPathsRef = useRef(collapsedPaths);
     collapsedPathsRef.current = collapsedPaths;

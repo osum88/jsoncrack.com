@@ -3,6 +3,7 @@ import type { NodeProps } from "reaflow";
 import { Node } from "reaflow";
 import type { NodeData } from "../types";
 import { ObjectNode } from "./ObjectNode";
+import { SelectionContext } from "./SelectionContext";
 import { TextNode } from "./TextNode";
 
 type CustomNodeProps = NodeProps<NodeData> & {
@@ -10,6 +11,9 @@ type CustomNodeProps = NodeProps<NodeData> & {
 };
 
 const CustomNodeBase = ({ onNodeClick, ...nodeProps }: CustomNodeProps) => {
+  const { selectedIds } = React.useContext(SelectionContext);
+  const selected = selectedIds.has((nodeProps.properties as NodeData).id);
+
   const handleNodeClick = React.useCallback(
     (_: React.MouseEvent<SVGGElement, MouseEvent>, data: NodeData) => {
       onNodeClick?.(data);
@@ -27,11 +31,11 @@ const CustomNodeBase = ({ onNodeClick, ...nodeProps }: CustomNodeProps) => {
         event.currentTarget.style.stroke = "#3B82F6";
       }}
       onLeave={event => {
-        event.currentTarget.style.stroke = "var(--node-stroke)";
+        event.currentTarget.style.stroke = selected ? "#3B82F6" : "var(--node-stroke)";
       }}
       style={{
         fill: "var(--node-fill)",
-        stroke: "var(--node-stroke)",
+        stroke: selected ? "#3B82F6" : "var(--node-stroke)",
         strokeWidth: 1,
       }}
     >

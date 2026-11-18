@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import dynamic from "next/dynamic";
 import Head from "next/head";
-import { useRouter } from "next/router";
 import { useMantineColorScheme } from "@mantine/core";
 import "@mantine/dropzone/styles.css";
 import styled, { ThemeProvider } from "styled-components";
@@ -16,19 +15,8 @@ import { FullscreenDropzone } from "../features/editor/FullscreenDropzone";
 import { Toolbar } from "../features/editor/Toolbar";
 import useConfig from "../store/useConfig";
 import useDiff from "../store/useDiff";
-import useFile from "../store/useFile";
-import { getStructuralDiff, type StructuralChange } from "../utils/structuralDiff";
 
 const ModalController = dynamic(() => import("../features/modals/ModalController"));
-// Temporarily hidden. Re-enable by restoring this import and the <EditorChoiceModal /> render below.
-// const EditorChoiceModal = dynamic(
-//   () =>
-//     import("../features/modals/EditorChoiceModal").then(mod => ({
-//       default: mod.EditorChoiceModal,
-//     })),
-//   { ssr: false }
-// );
-const ExternalMode = dynamic(() => import("../features/editor/ExternalMode"));
 
 export const StyledPageWrapper = styled.div`
   display: flex;
@@ -44,7 +32,8 @@ export const StyledPageWrapper = styled.div`
 export const StyledEditorWrapper = styled.div`
   position: relative;
   width: 100%;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
 `;
 
@@ -63,16 +52,10 @@ const DiffEditor = dynamic(() => import("../features/editor/DiffEditor"), {
 });
 
 const ComparePage = () => {
-  const { query, isReady } = useRouter();
   const { setColorScheme } = useMantineColorScheme();
-  const checkEditorSession = useFile(state => state.checkEditorSession);
   const darkmodeEnabled = useConfig(state => state.darkmodeEnabled);
   const changes = useDiff(state => state.changes);
   const errors = useDiff(state => state.errors);
-
-  useEffect(() => {
-    if (isReady) checkEditorSession(query?.json);
-  }, [checkEditorSession, isReady, query]);
 
   useEffect(() => {
     setColorScheme(darkmodeEnabled ? "dark" : "light");
@@ -90,26 +73,22 @@ const ComparePage = () => {
         })}
       </Head>
       <ThemeProvider theme={darkmodeEnabled ? darkTheme : lightTheme}>
-        {/* <ExternalMode /> */} {/*  TODO  odkomentovat*/}
         <ModalController />
-        {/* <EditorChoiceModal /> */}
-        <StyledEditorWrapper>
-          <StyledPageWrapper>
-            <Toolbar />
-            <StyledEditorWrapper>
-              <StyledEditor proportionalLayout={false}>
-                <Allotment.Pane preferredSize={350} minSize={0} maxSize={800}>
-                  <DiffChangesList changes={changes} errors={errors} />
-                </Allotment.Pane>
-                <Allotment.Pane minSize={0}>
-                  <DiffBottomBar />
-                  <DiffEditor />
-                </Allotment.Pane>
-              </StyledEditor>
-              <FullscreenDropzone />
-            </StyledEditorWrapper>
-          </StyledPageWrapper>
-        </StyledEditorWrapper>
+        <StyledPageWrapper>
+          <Toolbar />
+          <StyledEditorWrapper>
+            <StyledEditor proportionalLayout={false}>
+              <Allotment.Pane preferredSize={350} minSize={0} maxSize={800}>
+                <DiffChangesList changes={changes} errors={errors} />
+              </Allotment.Pane>
+              <Allotment.Pane minSize={0}>
+                <DiffBottomBar />
+                <DiffEditor />
+              </Allotment.Pane>
+            </StyledEditor>
+            <FullscreenDropzone />
+          </StyledEditorWrapper>
+        </StyledPageWrapper>
       </ThemeProvider>
     </>
   );
