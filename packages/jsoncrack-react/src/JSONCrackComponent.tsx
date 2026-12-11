@@ -36,6 +36,7 @@ import { CollapseContext, isNodeHidden, prunePaths } from "./components/Collapse
 import { Controls } from "./components/Controls";
 import { CustomEdge } from "./components/CustomEdge";
 import { CustomNode } from "./components/CustomNode";
+import { SelectionContext } from "./components/SelectionContext";
 import type { CanvasThemeMode, GraphData, LayoutDirection, NodeData } from "./types";
 
 const layoutOptions = {
@@ -135,6 +136,7 @@ export const JSONCrack = forwardRef<JSONCrackRef, JSONCrackProps>(
       collapsedPaths: controlledCollapsedPaths,
       onToggleCollapse: controlledOnToggle,
       onCollapseChange,
+      onExportSelection,
     },
     ref
   ) => {
@@ -373,11 +375,100 @@ export const JSONCrack = forwardRef<JSONCrackRef, JSONCrackProps>(
     );
 
     const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
-    const selectionValue = useMemo(() => ({ selectedIds }), [selectedIds]);
 
     useEffect(() => {
       setSelectedIds(new Set());
     }, [jsonText]);
+
+    const toggleSelect = useCallback((id: string) => {
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+    }, []);
+
+    const selectionValue = useMemo(
+      () => ({ selectedIds, toggleSelect }),
+      [selectedIds, toggleSelect]
+    );
+
+    const handleExport = useCallback(() => {
+      if (!onExportSelection) return;
+
+      let root: any;
+      try {
+        root = JSON.parse(jsonText);
+      } catch {
+        return;
+      }
+
+      // JSON paths of all currently selected nodes
+      const selectedPaths = nodes
+        .filter(n => selectedIds.has(n.id))
+        .map(n => (n.path ?? []) as JSONPath);
+
+      const selectedKeys = new Set(selectedPaths.map(p => JSON.stringify(p)));
+
+      // True for objects and arrays
+      const isContainer = (v: unknown): v is object => typeof v === "object" && v !== null;
+
+      // True if path `a` is a strict ancestor of path `b`
+      const isPrefix = (a: JSONPath, b: JSONPath) =>
+        a.length < b.length && a.every((seg, i) => seg === b[i]);
+
+      // True if any selected node lives somewhere below `path`
+      const hasSelectedDescendant = (path: JSONPath) => selectedPaths.some(p => isPrefix(path, p));
+
+      // Builds the exported value for a container
+      const build = (value: any, path: JSONPath): unknown => {
+        const selected = selectedKeys.has(JSON.stringify(path));
+        const isArray = Array.isArray(value);
+        const out: any = isArray ? [] : {};
+
+        for (const key of Object.keys(value)) {
+          const k = isArray ? Number(key) : key;
+          const child = value[key];
+          const childPath = [...path, k] as JSONPath;
+
+          let result: unknown;
+          if (isContainer(child)) {
+            const childSelected = selectedKeys.has(JSON.stringify(childPath));
+            if (childSelected || hasSelectedDescendant(childPath)) {
+              // Selected child recurse into it
+              result = build(child, childPath);
+            } else if (selected) {
+              // Parent is selected but this child is not
+              result = Array.isArray(child) ? [] : {};
+            } else {
+              continue; //skip entirely
+            }
+          } else if (selected) {
+            // Primitive value belonging to a selected node
+            result = child;
+          } else {
+            continue; // primitives of an unselected node are not exported
+          }
+
+          if (isArray) out.push(result);
+          else out[key] = result;
+        }
+        return out;
+      };
+
+      // Drop paths whose ancestor is also selected, since build() already
+      // handles them as part of the ancestor's value
+      const top = selectedPaths.filter(p => !selectedPaths.some(q => isPrefix(q, p)));
+
+      // Resolve each top-level path to its value and hand the result
+      onExportSelection(
+        top.map(path => {
+          const value = path.reduce((acc: any, k) => acc?.[k as any], root);
+          return { path, value: isContainer(value) ? build(value, path) : value };
+        })
+      );
+    }, [onExportSelection, jsonText, nodes, selectedIds]);
 
     const collapsedPathsRef = useRef(collapsedPaths);
     collapsedPathsRef.current = collapsedPaths;
@@ -581,9 +672,29 @@ export const JSONCrack = forwardRef<JSONCrackRef, JSONCrackProps>(
         style={canvasStyle}
         role="img"
         aria-label="JSON data visualization"
-        onContextMenu={event => event.preventDefault()}
+        onClick={() => selectedIds.size > 0 && setSelectedIds(new Set())}
         {...bindLongPress()}
       >
+        {onExportSelection && selectedIds.size > 0 && (
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              handleExport();
+            }}
+            onContextMenu={e => e.stopPropagation()}
+            style={{
+              position: "absolute",
+              top: 12,
+              left: "50%",
+              transform: "translateX(-50%)",
+              zIndex: 10,
+            }}
+          >
+            Export ({selectedIds.size})
+          </button>
+        )}
+
         {showControls && (
           <Controls
             onFocusRoot={viewPortApi.focusFirstNode}
@@ -623,33 +734,35 @@ export const JSONCrack = forwardRef<JSONCrackRef, JSONCrackProps>(
           }}
         >
           <CollapseContext.Provider value={collapseContextValue}>
-            <Canvas
-              className="jsoncrack-canvas"
-              onLayoutChange={onLayoutChange}
-              node={renderNode}
-              edge={renderEdge}
-              nodes={visibleNodes}
-              edges={visibleEdges}
-              arrow={null}
-              maxHeight={paneHeight}
-              maxWidth={paneWidth}
-              height={paneHeight}
-              width={paneWidth}
-              direction={layoutDirection}
-              layoutOptions={layoutOptions}
-              key={layoutDirection}
-              pannable={false}
-              zoomable={false}
-              animated={false}
-              readonly
-              dragEdge={null}
-              dragNode={null}
-              // Disable reaflow's built-in auto-centering of content inside the
-              // pane. Passing a nullish `defaultPosition` makes reaflow leave
-              // the group at the svg origin so our fit-to-viewport rect math
-              // matches reality.
-              defaultPosition={null as unknown as undefined}
-            />
+            <SelectionContext.Provider value={selectionValue}>
+              <Canvas
+                className="jsoncrack-canvas"
+                onLayoutChange={onLayoutChange}
+                node={renderNode}
+                edge={renderEdge}
+                nodes={visibleNodes}
+                edges={visibleEdges}
+                arrow={null}
+                maxHeight={paneHeight}
+                maxWidth={paneWidth}
+                height={paneHeight}
+                width={paneWidth}
+                direction={layoutDirection}
+                layoutOptions={layoutOptions}
+                key={layoutDirection}
+                pannable={false}
+                zoomable={false}
+                animated={false}
+                readonly
+                dragEdge={null}
+                dragNode={null}
+                // Disable reaflow's built-in auto-centering of content inside the
+                // pane. Passing a nullish `defaultPosition` makes reaflow leave
+                // the group at the svg origin so our fit-to-viewport rect math
+                // matches reality.
+                defaultPosition={null as unknown as undefined}
+              />
+            </SelectionContext.Provider>
           </CollapseContext.Provider>
         </Space>
       </div>

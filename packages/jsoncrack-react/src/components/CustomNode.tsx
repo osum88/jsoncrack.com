@@ -11,8 +11,9 @@ type CustomNodeProps = NodeProps<NodeData> & {
 };
 
 const CustomNodeBase = ({ onNodeClick, ...nodeProps }: CustomNodeProps) => {
-  const { selectedIds } = React.useContext(SelectionContext);
-  const selected = selectedIds.has((nodeProps.properties as NodeData).id);
+  const { selectedIds, toggleSelect } = React.useContext(SelectionContext);
+  const data = nodeProps.properties as NodeData;
+  const selected = selectedIds.has(data.id);
 
   const handleNodeClick = React.useCallback(
     (_: React.MouseEvent<SVGGElement, MouseEvent>, data: NodeData) => {
@@ -21,32 +22,43 @@ const CustomNodeBase = ({ onNodeClick, ...nodeProps }: CustomNodeProps) => {
     [onNodeClick]
   );
 
-  return (
-    <Node
-      {...nodeProps}
-      onClick={handleNodeClick as any}
-      animated={false}
-      label={null as any}
-      onEnter={event => {
-        event.currentTarget.style.stroke = "#3B82F6";
-      }}
-      onLeave={event => {
-        event.currentTarget.style.stroke = selected ? "#3B82F6" : "var(--node-stroke)";
-      }}
-      style={{
-        fill: "var(--node-fill)",
-        stroke: selected ? "#3B82F6" : "var(--node-stroke)",
-        strokeWidth: 1,
-      }}
-    >
-      {({ node, x, y }) => {
-        if (nodeProps.properties.text[0]?.key == null) {
-          return <TextNode node={nodeProps.properties as NodeData} x={x} y={y} />;
-        }
+  const handleContextMenu = React.useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleSelect(data.id);
+    },
+    [toggleSelect, data.id]
+  );
 
-        return <ObjectNode node={node as NodeData} x={x} y={y} />;
-      }}
-    </Node>
+  return (
+    <g onContextMenu={handleContextMenu}>
+      <Node
+        {...nodeProps}
+        onClick={handleNodeClick as any}
+        animated={false}
+        label={null as any}
+        onEnter={event => {
+          event.currentTarget.style.stroke = "#3B82F6";
+        }}
+        onLeave={event => {
+          event.currentTarget.style.stroke = selected ? "#3B82F6" : "var(--node-stroke)";
+        }}
+        style={{
+          fill: "var(--node-fill)",
+          stroke: selected ? "#3B82F6" : "var(--node-stroke)",
+          strokeWidth: 1,
+        }}
+      >
+        {({ node, x, y }) => {
+          if (nodeProps.properties.text[0]?.key == null) {
+            return <TextNode node={nodeProps.properties as NodeData} x={x} y={y} />;
+          }
+
+          return <ObjectNode node={node as NodeData} x={x} y={y} />;
+        }}
+      </Node>
+    </g>
   );
 };
 

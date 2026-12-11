@@ -3,8 +3,11 @@ import { Box } from "@mantine/core";
 import styled from "styled-components";
 import { JSONCrack } from "jsoncrack-react";
 import type { JSONCrackRef, NodeData } from "jsoncrack-react";
+import { event as gaEvent } from "nextjs-google-analytics";
 import { SUPPORTED_LIMIT } from "../../../../constants/graph";
+import { jsonToContent } from "../../../../lib/utils/jsonAdapter";
 import useConfig from "../../../../store/useConfig";
+import useFile from "../../../../store/useFile";
 import useJson from "../../../../store/useJson";
 import { useModal } from "../../../../store/useModal";
 import { NotSupported } from "./NotSupported";
@@ -60,6 +63,7 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
   const json = useJson(state => state.json);
   const setVisible = useModal(state => state.setVisible);
   const jsonCrackRef = React.useRef<JSONCrackRef>(null);
+  const format = useFile(state => state.format);
 
   React.useEffect(() => {
     setJsonCrackRef(jsonCrackRef);
@@ -111,6 +115,23 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
           onNodeClick={handleNodeClick}
           onCollapseChange={handleCollapseChange}
           renderNodeLimitExceeded={() => <NotSupported />}
+          onExportSelection={async items => {
+            const data =
+              items.length === 1
+                ? items[0].value
+                : Object.fromEntries(items.map(i => [i.path.join(".") || "root", i.value]));
+            const text = await jsonToContent(JSON.stringify(data, null, 2), format);
+
+            const a = document.createElement("a");
+            const file = new Blob([text], { type: "text/plain" });
+
+            a.href = window.URL.createObjectURL(file);
+            a.download = `jsoncrack-selection.${format}`;
+            a.click();
+
+            window.URL.revokeObjectURL(a.href);
+            gaEvent("export_selection", { label: format });
+          }}
         />
       </StyledEditorWrapper>
     </Box>

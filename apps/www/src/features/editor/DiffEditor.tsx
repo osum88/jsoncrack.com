@@ -64,6 +64,7 @@ const DiffEditor = () => {
   });
   const [editor, setEditor] = useState<DiffEditorInstance | null>(null);
 
+  // Counter used to discard results of outdated async diff computations
   const requestId = useRef(0);
   const jsonSchema = useFile(state => state.jsonSchema);
   const theme = useConfig(state => (state.darkmodeEnabled ? "vs-dark" : "light"));
